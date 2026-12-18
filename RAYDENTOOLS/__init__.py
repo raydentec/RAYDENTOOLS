@@ -24,6 +24,7 @@ from . import (
     rt_selections_pie,
     rt_selections_ops,
     rt_gizmo_ops,
+    rt_keymaps,
 )
 
 def register():
@@ -43,8 +44,10 @@ def register():
     #for c in classes:
     #    bpy.utils.register_class(c)
     bpy.utils.register_class(RT_Panel)
+    rt_keymaps.register()
 
 def unregister():
+    rt_keymaps.unregister()
     rt_manipulation_modes_pie.unregister()
     rt_manipulation_modes_ops.unregister()
     rt_cursor_pie.unregister()
