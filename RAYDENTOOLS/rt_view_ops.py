@@ -1,7 +1,10 @@
 import bpy
+import blf
 from bpy.types import (
     Operator,
 )
+from bpy_extras.view3d_utils import location_3d_to_region_2d
+from mathutils import Vector
 from collections import namedtuple
 from .rt_gizmo_ops import (
     SetDrawCenterAxes,
@@ -260,6 +263,117 @@ class ToggleBBox(bpy.types.Operator):
             self.report({'ERROR'}, "Error occured 2: " + self.bl_idname)
             return {'CANCELLED'}
 
+# --- Bounding box dimension labels -------------------------------------------
+
+# Corner indices of Object.bound_box grouped by the axis each edge runs along.
+# bound_box order: 0(-x-y-z) 1(-x-y+z) 2(-x+y+z) 3(-x+y-z) 4(+x-y-z) 5(+x-y+z) 6(+x+y+z) 7(+x+y-z)
+BBOX_AXIS_EDGES = (
+    ((0, 4), (1, 5), (2, 6), (3, 7)),  # X
+    ((0, 3), (1, 2), (4, 7), (5, 6)),  # Y
+    ((0, 1), (3, 2), (4, 5), (7, 6)),  # Z
+)
+
+_bbox_dims_handle = None
+
+
+def format_length(scene, value):
+    units = scene.unit_settings
+    if units.system == 'NONE':
+        return f"{value:.3f}"
+    try:
+        return bpy.utils.units.to_string(
+            units.system, 'LENGTH', value * units.scale_length, precision=3)
+    except Exception:
+        return f"{value:.3f}"
+
+
+def draw_bbox_dimensions_callback():
+    context = bpy.context
+    obj = context.active_object
+    region = context.region
+    rv3d = context.region_data
+    if obj is None or region is None or rv3d is None:
+        return
+    if not context.window_manager.my_operator_toggle:
+        return
+    # Hide labels in any viewport whose overlays are turned off
+    space = context.space_data
+    if space is None or not space.overlay.show_overlays:
+        return
+
+    try:
+        mw = obj.matrix_world
+        corners = [mw @ Vector(c) for c in obj.bound_box]
+        view_matrix = rv3d.view_matrix
+
+        # Box center on screen, used to push labels outward off the edges
+        center_2d = location_3d_to_region_2d(region, rv3d, sum(corners, Vector()) / 8.0)
+
+        font_id = 0
+        ui_scale = context.preferences.system.ui_scale
+        blf.size(font_id, 14 * ui_scale)
+        blf.color(font_id, *context.scene.rt_bbox_text_color)
+        offset = 14 * ui_scale
+
+        for axis, edges in enumerate(BBOX_AXIS_EDGES):
+            # Collect screen position, outline distance and view depth per edge
+            candidates = []
+            for e in edges:
+                mid = (corners[e[0]] + corners[e[1]]) * 0.5
+                p2d = location_3d_to_region_2d(region, rv3d, mid)
+                if p2d is None:
+                    continue
+                spread = (p2d - center_2d).length if center_2d is not None else 0.0
+                depth = (view_matrix @ mid).z  # larger = closer to viewer
+                candidates.append((spread, depth, p2d))
+            if not candidates:
+                continue
+
+            # Prefer outline edges (far from box center on screen) so labels
+            # don't sit inside the box; among those, take the nearest one.
+            max_spread = max(c[0] for c in candidates)
+            outline = [c for c in candidates if c[0] >= max_spread * 0.9]
+            pos = max(outline, key=lambda c: c[1])[2]
+
+            if center_2d is not None:
+                outward = pos - center_2d
+                if outward.length > 1e-4:
+                    pos = pos + outward.normalized() * offset
+
+            text = format_length(context.scene, obj.dimensions[axis])
+            w, h = blf.dimensions(font_id, text)
+            blf.position(font_id, pos.x - w * 0.5, pos.y - h * 0.5, 0)
+            blf.draw(font_id, text)
+    except Exception:
+        pass
+
+
+def tag_view3d_redraw(context):
+    wm = context.window_manager
+    for window in wm.windows:
+        for area in window.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
+def bbox_dims_handle_add():
+    global _bbox_dims_handle
+    if _bbox_dims_handle is None:
+        _bbox_dims_handle = bpy.types.SpaceView3D.draw_handler_add(
+            draw_bbox_dimensions_callback, (), 'WINDOW', 'POST_PIXEL')
+
+
+def bbox_dims_handle_remove():
+    global _bbox_dims_handle
+    if _bbox_dims_handle is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_bbox_dims_handle, 'WINDOW')
+        _bbox_dims_handle = None
+
+
+def update_bbox_text_color(self, context):
+    tag_view3d_redraw(context)
+
+
 classes = (
     view_toggle_view_modes,
     view_toggle_edge_length,
@@ -272,6 +386,10 @@ classes = (
 def update_function(self, context):
     if self.my_operator_toggle:       
         bpy.ops.view3d.view_toggle_bbox('INVOKE_DEFAULT')
+        bbox_dims_handle_add()
+    else:
+        bbox_dims_handle_remove()
+    tag_view3d_redraw(context)
     return
 
 def register():
@@ -287,11 +405,23 @@ def register():
     )
     
     bpy.types.WindowManager.my_operator_toggle = bpy.props.BoolProperty(default = False,update = update_function)
+
+    bpy.types.Scene.rt_bbox_text_color = bpy.props.FloatVectorProperty(
+        name = "Dimension Text Color",
+        subtype = 'COLOR',
+        size = 4,
+        min = 0.0,
+        max = 1.0,
+        default = (0.0, 0.0, 0.0, 1.0),
+        update = update_bbox_text_color,
+    )
     
 
     for c in classes:
         bpy.utils.register_class(c)
 
 def unregister():
+    bbox_dims_handle_remove()
+    del bpy.types.Scene.rt_bbox_text_color
     for c in classes:
        bpy.utils.unregister_class(c)

@@ -19,4 +19,7 @@ class RT_Panel(bpy.types.Panel):
         row.operator('view3d.rt_unparent',text="Unparent")
         row = layout.row()
         row.operator('view3d.rt_merge_hierarchy',text="Merge Hierarchy")
-        
+        layout.separator()
+        layout.label(text="Bounding Box")
+        row = layout.row()
+        row.prop(context.scene, "rt_bbox_text_color", text="Text Color")
