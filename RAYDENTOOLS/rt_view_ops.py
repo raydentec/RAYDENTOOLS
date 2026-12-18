@@ -8,7 +8,7 @@ from .rt_gizmo_ops import (
     SetForwardVector,
 )
 render_options = dict()
-RenderOptions = namedtuple("RenderOptions", "show_overlays show_gizmos show_face_orientation show_edge_lengths use_bloom use_gtao use_ssr show_forward show_center_axes")
+RenderOptions = namedtuple("RenderOptions", "show_overlays show_gizmos show_face_orientation show_edge_lengths use_raytracing show_forward show_center_axes")
 
 def save_render_options(self, context):
     wm = context.window_manager
@@ -17,9 +17,7 @@ def save_render_options(self, context):
         bpy.context.space_data.show_gizmo, 
         bpy.context.space_data.overlay.show_face_orientation, 
         bpy.context.space_data.overlay.show_extra_edge_length, 
-        bpy.context.scene.eevee.use_bloom,
-        bpy.context.scene.eevee.use_gtao,
-        bpy.context.scene.eevee.use_ssr,
+        bpy.context.scene.eevee.use_raytracing,
         bpy.context.window_manager.draw_forward_vector,
         bpy.context.window_manager.draw_center_axes,
     )
@@ -32,9 +30,7 @@ def set_render_options(self, context):
     bpy.context.space_data.show_gizmo = render_options[wm.view_mode].show_gizmos
     bpy.context.space_data.overlay.show_face_orientation = render_options[wm.view_mode].show_face_orientation
     bpy.context.space_data.overlay.show_extra_edge_length = render_options[wm.view_mode].show_edge_lengths
-    bpy.context.scene.eevee.use_bloom = render_options[wm.view_mode].use_bloom
-    bpy.context.scene.eevee.use_gtao = render_options[wm.view_mode].use_gtao
-    bpy.context.scene.eevee.use_ssr = render_options[wm.view_mode].use_ssr
+    bpy.context.scene.eevee.use_raytracing = render_options[wm.view_mode].use_raytracing
     SetForwardVector(render_options[wm.view_mode].show_forward, self, context)
     SetDrawCenterAxes(render_options[wm.view_mode].show_center_axes, self, context)
     
@@ -60,8 +56,6 @@ class view_toggle_view_modes(bpy.types.Operator):
                         False,
                         False, 
                         False,  
-                        True,
-                        True,
                         True,
                         False,
                         False,
@@ -91,8 +85,6 @@ class view_toggle_view_modes(bpy.types.Operator):
                         True, 
                         True, 
                         True, 
-                        False,
-                        False,
                         False,
                         True,
                         True,

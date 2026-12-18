@@ -1,18 +1,17 @@
 import bpy
-import bgl
 import gpu
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
-def draw_line(start, end, color):
-    shader_line = gpu.shader.from_builtin('3D_UNIFORM_COLOR')
+def draw_line(start, end, color, line_width = 3.0):
+    shader_line = gpu.shader.from_builtin('POLYLINE_UNIFORM_COLOR')
     batch = batch_for_shader(shader_line, 'LINES', {"pos": [start, end]})
     try:
         if start is not None and end is not None:
             shader_line.bind()
             shader_line.uniform_float("color", color)
-            #shader_line.uniform_float("lineWidth", imm_line_width)
-            #shader_line.uniform_float("viewportSize", imm_viewport)
+            shader_line.uniform_float("lineWidth", line_width)
+            shader_line.uniform_float("viewportSize", gpu.state.viewport_get()[2:])
             batch.draw(shader_line)
     except:
         pass
@@ -91,16 +90,12 @@ def draw_axis(self, context, active_obj, direction, color):
             end_location = vec + active_obj.location.copy()
         end = end_location
         
-        bgl.glEnable(bgl.GL_BLEND)
-        bgl.glEnable(bgl.GL_LINE_SMOOTH)
-        #bgl.glEnable(bgl.GL_DEPTH_TEST)
-        bgl.glLineWidth(3)
-        draw_line(start, end, color)
-        
-        bgl.glLineWidth(1)
-        bgl.glDisable(bgl.GL_BLEND)
-        bgl.glDisable(bgl.GL_LINE_SMOOTH)
-        #bgl.glEnable(bgl.GL_DEPTH_TEST)
+        gpu.state.blend_set('ALPHA')
+        #gpu.state.depth_test_set('LESS_EQUAL')
+        draw_line(start, end, color, 3.0)
+
+        gpu.state.blend_set('NONE')
+        #gpu.state.depth_test_set('NONE')
     except:
         pass
     
@@ -111,7 +106,7 @@ class VIEW3D_OT_draw_forward_vector(bpy.types.Operator):
     _handle = None
     
     def modal(self, context, event):
-        context.tag.area_redraw()
+        context.area.tag_redraw()
         if not context.window_manager.draw_forward_vector:
             return {'CANCELLED'}
         return {'PASS_THROUGH'}
@@ -145,7 +140,7 @@ class VIEW3D_OT_draw_center_axes(bpy.types.Operator):
     bl_label = "Center Axes"
     _handle2 = None
     def modal(self, context, event):
-        context.tag.area_redraw()
+        context.area.tag_redraw()
         if not context.window_manager.draw_center_axes:
             return {'CANCELLED'}
         return {'PASS_THROUGH'}

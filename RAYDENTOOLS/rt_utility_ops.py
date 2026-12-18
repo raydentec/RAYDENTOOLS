@@ -107,8 +107,8 @@ class SetNormalsOperator(Operator):
                 values = [True] * len(mesh.polygons)
                 mesh.polygons.foreach_set("use_smooth", values)
 
-                obj.data.use_auto_smooth = True
-                obj.data.auto_smooth_angle = 3.14159
+                # Blender 4.1+: auto smooth was removed and marked sharp edges are always
+                # respected, so smooth faces == old auto smooth at 180 degrees
             
                 mod = obj.modifiers.get("WeightedNormal")
                 if mod is None:
